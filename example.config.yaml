@@ -7,11 +7,13 @@
 
 ##  Flow-style lists (uncomment a list to use and comment the other to avoid conflict)
 ### All Packs
-# desired_booster_packs: ["charizard", "mewtwo", "pikachu", "mew", "dialga", "palkia", "arceus", "shiny", "lunala", "solgaleo", "buzzwole", "eevee", "ho-oh", "lugia", "suicune", "deluxe pack ex", "mega altaria", "mega blaziken", "mega gyarados", "crimson blaze", "fantastical parade", "paldean wonders", "mega shine", "pulsing aura", "paradox drive", "everyday wonders", "ruler of the skies", "team rockets ambition", "deluxe pack mega"]
+# desired_booster_packs: ["charizard", "mewtwo", "pikachu", "mew", "dialga", "palkia", "arceus", "shiny", "lunala", "solgaleo", "buzzwole", "eevee", "ho-oh", "lugia", "suicune", "deluxe pack ex", "mega altaria", "mega blaziken", "mega gyarados", "crimson blaze", "fantastical parade", "paldean wonders", "mega shine", "pulsing aura", "paradox drive", "everyday wonders", "ruler of the skies", "team rockets ambition", "deluxe pack mega", "dual fusion mega mewtwo x", "dual fusion pikachu"]
 ### A Series
 # desired_booster_packs: ["charizard", "mewtwo", "pikachu", "mew", "dialga", "palkia", "arceus", "shiny", "lunala", "solgaleo", "buzzwole", "eevee", "ho-oh", "lugia", "suicune", "deluxe pack ex"]
 ### B Series
 # desired_booster_packs: ["mega altaria", "mega blaziken", "mega gyarados", "crimson blaze", "fantastical parade", "paldean wonders", "mega shine", "pulsing aura", "paradox drive", "everyday wonders", "ruler of the skies", "team rockets ambition", "deluxe pack mega"]
+### C Series
+# desired_booster_packs: ["dual fusion mega mewtwo x", "dual fusion pikachu"]
 
 ## Block-style list (items must be indented and each item must begin with a hyphen)
 desired_booster_packs:
@@ -43,7 +45,9 @@ desired_booster_packs:
     # - everyday wonders
     # - ruler of the skies
     # - team rockets ambition
-    - deluxe pack mega
+    # - deluxe pack mega  # limited-time
+    - dual fusion mega mewtwo x
+    - dual fusion pikachu
 
 # Control flags for various features
 debug: false

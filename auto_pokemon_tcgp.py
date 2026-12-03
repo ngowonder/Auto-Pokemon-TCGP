@@ -32,7 +32,7 @@ from time import monotonic, sleep
 
 from mss_opencv_pyautogui import MSSOpenCV
 from opencv import Match
-from templates_dict import BOOSTER_PACK_TO_TEMPLATES, TEMPLATES
+from templates_dict_new import BOOSTER_PACKS, TEMPLATES
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +76,30 @@ DIFF_TO_TEMPLATE_KEY = {
     "advanced": "battle_diff_advanced",
     "expert": "battle_diff_expert",
 }
+
+PACK_TO_SERIES: dict[str, str] = {}
+for _series_name, _series_data in BOOSTER_PACKS.items():
+    for _pack_name in _series_data["booster_pack"]:
+        if _pack_name in PACK_TO_SERIES:
+            raise ValueError(
+                f"Duplicate booster pack '{_pack_name}' appears in '{_series_name}' "
+                f"and '{PACK_TO_SERIES[_pack_name]}'"
+            )
+        PACK_TO_SERIES[_pack_name] = _series_name
+
+SERIES_ORDER = {name: data["series_order"] for name, data in BOOSTER_PACKS.items()}
+
+_UNKNOWN_PACKS = set(DESIRED_BOOSTER_PACKS) - set(PACK_TO_SERIES)
+if _UNKNOWN_PACKS:
+    raise ValueError(f"Booster packs in config.yaml not found in BOOSTER_PACKS: {_UNKNOWN_PACKS}")
+
+def _find_pack_in_series(booster_pack: str):
+    """Standalone lookup — returns (series_name, pack_template_key) or (None, None)."""
+    series_name = PACK_TO_SERIES.get(booster_pack)
+    if not series_name:
+        return None, None
+    pack_key = BOOSTER_PACKS[series_name]["booster_pack"][booster_pack]
+    return series_name, pack_key
 
 
 class Bot:
@@ -423,6 +447,10 @@ class Bot:
         return
 
     def _open_booster_packs(self, booster_pack: str | None = None):
+        if not DESIRED_BOOSTER_PACKS:
+            logger.warning("No booster packs configured in config.yaml — skipping pack opening")
+            return
+
         if booster_pack is None:
             booster_pack = random.choice(DESIRED_BOOSTER_PACKS)
         logger.info(f"Booster Pack: opening '{booster_pack}' pack")
@@ -445,7 +473,7 @@ class Bot:
                     break
 
         self.utils.click_template("pack_open_btn", confirm_click=True)
-        self.click_skip(timeout=30.0)
+        self.click_skip()
         if not self.open_pack(exit_templates="pack_select_other_booster_packs_btn"):
             logger.error(f"Failed to open booster pack '{booster_pack}'")
             return False
@@ -453,11 +481,78 @@ class Bot:
         logger.info(f"Booster Pack: finish opening '{booster_pack}'")
         return
 
+    def _get_current_series(self):
+        """Detect which series is currently displayed via the thin horizontal series bar.
+        Returns the series key (e.g. 'series_a') or None if undetectable."""
+        for series_name, series_data in BOOSTER_PACKS.items():
+            template_key = series_data["template"]
+            if self.utils.check_match(template_key, threshold=0.85, color_match=True):
+                logger.debug(f"Series detected: {series_name} ({template_key})")
+                return series_name
+
+        logger.warning("Could not detect current series from horizontal bar — no template matched")
+        return None
+
+    def _scroll_to_series(self, target_series, expansion_region):
+        """Horizontally scroll the expansion window until the target series is visible.
+
+        Uses template detection after each scroll to verify actual position.
+        Breaks early if the series bar doesn't change (wall hit).
+        """
+        max_scroll = 20
+        scroll_count = 0
+
+        while scroll_count < max_scroll:
+            current = self._get_current_series()
+            if current is None:
+                logger.error("Series detection failed during scroll — aborting navigation")
+                return False
+
+            if current == target_series:
+                return True  # arrived
+
+            current_order = SERIES_ORDER.get(current)
+            target_order = SERIES_ORDER.get(target_series)
+
+            if current_order is None or target_order is None:
+                logger.error(f"Missing series_order for '{current}' or '{target_series}'")
+                return False
+
+            diff = target_order - current_order
+
+            direction = 1 if diff > 0 else -1
+            x_offset = direction * 100
+
+            logger.debug(f"Series: scrolling {'right' if direction > 0 else 'left'} (diff={diff})")
+            self.utils.mouse_scroll(expansion_region, x_offset=x_offset, duration=0.2, drag=True)
+            sleep(0.3)  # let UI settle
+
+            scroll_count += 1
+
+            # Wall detection: re-check after settle time
+            new_current = self._get_current_series()
+            if new_current is None:
+                new_current = self._get_current_series()  # treat as wall hit
+            if new_current == current:
+                logger.warning(f"Hit series boundary at '{current}' — cannot scroll further")
+                return False
+
+            # Verification: log if we didn't land on expected series
+            actual_order = SERIES_ORDER.get(new_current)
+            if actual_order != target_order:
+                logger.warning(
+                    f"Scroll mismatch: expected order {target_order} ({target_series}), "
+                    f"got order {actual_order} ({new_current}) after diff={diff}"
+                )
+
+        logger.warning(f"Reached max scroll attempts ({max_scroll}) without reaching '{target_series}'")
+        return False
+
     def _select_booster_packs(self, booster_pack: str):
-        """Select Desired Pack from Select Expansion window"""
-        series_name, booster_pack_key = self._find_pack_in_series(booster_pack)
-        if not booster_pack_key:
-            logger.error(f"Failed to find Desired Pack '{booster_pack}' in template dict")
+        """Select Desired Pack from Select Expansion window using horizontal scroll navigation."""
+        series_name, pack_key = self._find_pack_in_series(booster_pack)
+        if not pack_key:
+            logger.error(f"Failed to find Desired Pack '{booster_pack}' in template registry")
             self.click_x()
             return False
 
@@ -465,46 +560,51 @@ class Bot:
 
         self.utils.click_template("pack_select_other_booster_packs_btn", confirm_click=True)
 
-        # Select Expansion window
         select_expansion = self.utils.wait_for_match("pack_select_expansion_window", timeout=15.0)
         if not select_expansion:
-            logger.error(f"Failed to find Desired Pack '{booster_pack}'")
+            logger.error("Failed to open Select Expansion window")
             self.click_x()
             return False
 
+        # Adjust region to the pack list area (below the series bar)
         select_expansion = [b.offset(0, 375) for b in select_expansion]
 
-        self.utils.click_template(series_name, color_match=False)
+        # Navigate to the target series via horizontal scroll
+        if not self._scroll_to_series(series_name, select_expansion):
+            logger.error(f"Failed to navigate to series '{series_name}'")
+            self.click_x()
+            return False
 
-        max_scroll_attempts = 10
-        for i in range(max_scroll_attempts):
-            booster_pack_loc = self.utils.check_match(booster_pack_key, threshold=0.8)
-            if booster_pack_loc:
-                self.utils.click_template(booster_pack_loc)
-                self.utils.wait_for_match("pack_select_other_booster_packs_btn", timeout=3.0)
+        # Find and click the desired pack within the series
+        max_attempts = 10
+        for i in range(max_attempts):
+            pack_loc = self.utils.check_match(pack_key, threshold=0.8)
+            if pack_loc:
+                self.utils.click_template(pack_loc)
+                self.utils.wait_for_match("pack_select_other_booster_packs_btn", timeout=3.0)  # wait for Booster Pack screen
                 if self.utils.check_match("pack_cannot_be_obtained"):
                     logger.warning(f"Pack '{booster_pack}' is unobtainable")
                     self.click_x()
                     return False
                 return True
             else:
-                # scroll down to reveal more packs
+                # Fallback: vertical scroll within the series
                 self.utils.mouse_scroll(select_expansion, y_offset=-350, duration=0.5)
-                if i > max_scroll_attempts - 3:
+                if i > max_attempts - 3:
                     sleep(0.50)
         else:
-            logger.error(f"Failed to find Pack '{booster_pack}' in {series_name} after {max_scroll_attempts} attempts")
+            logger.error(f"Failed to find Pack '{booster_pack}' in {series_name} after {max_attempts} attempts")
             self.click_x()
             return False
 
     def _find_pack_in_series(self, booster_pack: str):
-        """Find which series a pack belongs to and return the template key"""
-        for series_name, series_packs in BOOSTER_PACK_TO_TEMPLATES.items():
-            if booster_pack in series_packs:
-                return series_name, series_packs[booster_pack]
-        return None, None
+        """Find which series a pack belongs to and return (series_name, pack_template_key)."""
+        return _find_pack_in_series(booster_pack)
 
     def open_pack(self, exit_templates: list[str] = None):
+        if self.utils.wait_for_match(["skip_btn", "skip_btn_1"], timeout=1.0):
+            self.click_skip()
+
         if not self.utils.wait_for_match("pack_open_slice"):
             logger.debug("No pack found to slices open")
             return False
@@ -517,7 +617,7 @@ class Bot:
 
         # loop for multiple card packs
         open_pack_count = 0
-        open_pack_stop: list[str] = ["card_milestone", "card_new_dex", "ok_btn", "skip_btn", "skip_btn_1"]
+        open_pack_stop: list[str] = ["card_milestone", "card_new_dex", "ok_btn"]
         if exit_templates:
             templates = exit_templates if isinstance(exit_templates, list) else [exit_templates]
             open_pack_stop.extend(templates)
@@ -534,10 +634,13 @@ class Bot:
                     click_hold_duration=2.0,
                 )
                 self.click_next()
+
+                if self.utils.wait_for_match(["skip_btn", "skip_btn_1"], timeout=1.5):
+                    logger.debug(f"Found Pack Set skip_btn, Pack Set #{i + 1}")
+                    self.click_skip()
             else:
                 logger.debug(f"Open Pack loop #{i}: no pack slice found")
 
-            sleep(2)
             post_open = self.utils.check_match(open_pack_stop)
             if post_open:
                 logger.debug(f"Post-open found: {post_open[0].name}. Break open-pack loop.")
@@ -642,7 +745,6 @@ class Bot:
                 self.utils.click_template(claim_all, confirm_click=True)
                 if self.utils.wait_for_match("ok_btn"):
                     self.click_ok()
-
                     self.open_pack(exit_templates="gifts_screen")
                 self.utils.wait_for_match("gifts_screen")  # wait for gifts_screen before next action
                 self.utils.wait_for_unmatch("gifts_claim_all_btn", timeout=5.0, threshold=0.98, color_match=True)
@@ -713,8 +815,8 @@ class Bot:
                         if max_qty_btn:
                             self.utils.click_template(max_qty_btn)
 
-                        self.click_ok()  # Buy
-                        self.click_ok(confirm_click=True)  # Received
+                        self.click_ok(confirm_click=False)  # Buy
+                        self.click_ok(confirm_click=False)  # Received
             logger.debug("Shop: Monthly Hourglasses purchased")
 
         self.click_x(sleep_duration=3.0)
