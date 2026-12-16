@@ -10,12 +10,9 @@ Bluestacks Display settings:
 
 Enable "Fix Window Size"
     Menu Button (next to the Minimize button, top of player), so the BlueStack Player doesn't accidentally change size
-
-# `DESIRED_BOOSTER_PACKS` choices for config.yaml:
-"charizard", "mewtwo", "pikachu", "mew", "dialga", "palkia", "arceus", "shiny", "lunala", "solgaleo", "buzzwole", "eevee", "ho-oh", "lugia", "suicune", "deluxe pack ex"
-"mega altaria", "mega blaziken", "mega gyarados", "crimson blaze", "fantastical parade", "paldean wonders", "mega shine", "pulsing aura"
 """
 
+__version__ = "0.1.14"
 
 import logging
 import psutil
@@ -32,7 +29,7 @@ from time import monotonic, sleep
 
 from mss_opencv_pyautogui import MSSOpenCV
 from opencv import Match
-from templates_dict_new import BOOSTER_PACKS, TEMPLATES
+from templates_dict import BOOSTER_PACKS, TEMPLATES
 
 logger = logging.getLogger(__name__)
 
@@ -844,7 +841,7 @@ class Bot:
         timeout = 15.0
         start = monotonic()
         while monotonic() - start < timeout:
-            if self.utils.check_match("wonder_pick_sneak_peek_active_icon"):
+            if self.utils.check_match("wonder_pick_sneak_peek_icon"):
                 logger.info("Wonder Pick's Sneak Peek is active")
 
             # wait for Sneak Peek screen
@@ -1619,8 +1616,8 @@ def restart_script():
 def bluestacks_enter_pokemon_tcgp(Bot=None):
     """Enter Pokemon TCGP from BlueStacks homescreen"""
     if Bot is None:
-        # raise # NOTE may need to raise error
         logger.error("Failed to find Bot instance")
+        return False
 
     pokemon_tcgp_icon = Bot.utils.check_match("bluestacks_pokemon_tcgp_icon")
     if pokemon_tcgp_icon:

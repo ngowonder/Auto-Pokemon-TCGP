@@ -2,7 +2,7 @@
 
 REM Define paths as variables
 set "PYTHON_PATH=C:\Users\USERNAME\AppData\Local\Programs\Python\Python311\python.exe"
-set "SCRIPT_PATH=C:\Users\auto_pokemon_tcgp\auto_pokemon_tcgp.py"
+set "SCRIPT_PATH=%~dp0auto_pokemon_tcgp.py"
 
 REM Check if Python executable exists
 if not exist "%PYTHON_PATH%" (
