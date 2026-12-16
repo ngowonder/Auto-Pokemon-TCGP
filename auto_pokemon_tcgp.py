@@ -12,7 +12,7 @@ Enable "Fix Window Size"
     Menu Button (next to the Minimize button, top of player), so the BlueStack Player doesn't accidentally change size
 """
 
-__version__ = "0.1.14"
+__version__ = "0.1.15"
 
 import logging
 import psutil

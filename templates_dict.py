@@ -46,6 +46,7 @@ BOOSTER_PACKS = {
         "booster_pack": {
             "dual fusion mega mewtwo x": "booster_pack_dual_fusion_mega_mewtwo_x",
             "dual fusion pikachu": "booster_pack_dual_fusion_pikachu",
+            "legend of the silver ocean": "booster_pack_legend_of_the_silver_ocean",
         }
     }
 }
@@ -87,6 +88,7 @@ TEMPLATES = {
     "booster_pack_series_c_on": "images/booster_packs/series_c/series_on.png",
     "booster_pack_dual_fusion_mega_mewtwo_x": "images/booster_packs/series_c/dual_fusion_mega_mewtwo_x.png",
     "booster_pack_dual_fusion_pikachu": "images/booster_packs/series_c/dual_fusion_pikachu.png",
+    "booster_pack_legend_of_the_silver_ocean": "images/booster_packs/series_c/legend_of_the_silver_ocean.png",
 
     "card_milestone": "images/card_milestone.png",
     "card_new_dex": "images/card_new_dex.png",
